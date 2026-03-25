@@ -8,50 +8,103 @@ exports.getInsights = async (req, res) => {
     try {
         const username = req.query.username || "octocat";
 
-        // 🔹 1. GitHub API
+        // ======================
+        // 🔹 1. Fetch GitHub User
+        // ======================
         const githubRes = await axios.get(
             `https://api.github.com/users/${username}`
         );
-
         const githubData = githubRes.data;
 
-        let activity =
-            githubData.public_repos < 10 ? "Low" : "Good";
-
-        // 🔹 2. News API
-        const newsRes = await axios.get(
-            `https://newsapi.org/v2/top-headlines?category=technology&apiKey=${process.env.NEWS_API_KEY}`
+        // ======================
+        // 🔹 2. Fetch User Repositories
+        // ======================
+        const repoRes = await axios.get(
+            `https://api.github.com/users/${username}/repos`
         );
+        const repos = repoRes.data;
 
-        const articles = newsRes.data.articles;
+        // Extract repo names
+        const repoNames = repos.map(repo => repo.name.toLowerCase());
 
-        const trending =
-            articles && articles.length > 0
-                ? articles[0].title
-                : "Technology";
+        console.log("Repo Names:", repoNames);
 
-        // 🔹 3. Recommendation Logic
-        let recommendation;
+        // ======================
+        // 🔹 3. Detect User Interest
+        // ======================
+        let interest = "technology";
 
-        if (activity === "Low") {
-            recommendation = `You should code more. Also explore: ${trending}`;
-        } else {
-            recommendation = `Great work! Stay updated with: ${trending}`;
+        if (repoNames.some(name => name.includes("ai") || name.includes("ml"))) {
+            interest = "Artificial Intelligence";
+        } 
+        else if (repoNames.some(name => name.includes("web"))) {
+            interest = "Web Development";
+        } 
+        else if (repoNames.some(name => name.includes("data"))) {
+            interest = "Data Science";
         }
 
-        // 🔹 4. Save to Database
+        console.log("Detected Interest:", interest);
+// ======================
+// 🔹 Smart Activity Scoring
+// ======================
+let score = githubData.public_repos * 2 + githubData.followers;
+
+let activityLevel;
+
+if (score < 3) activityLevel = "Beginner";
+else if (score < 5) activityLevel = "Intermediate";
+else activityLevel = "Advanced";
+
+console.log("Score:", score, "Level:", activityLevel);
+
+        // ======================
+        // 🔹 5. News API (still old for now)
+        // ======================
+  const newsRes = await axios.get(
+    `https://newsapi.org/v2/everything?q=${interest}&language=en&sortBy=publishedAt&apiKey=${process.env.NEWS_API_KEY}`
+);
+        const articles = newsRes.data.articles;
+
+       const trending =
+    articles && articles.length > 0
+        ? articles[0].title
+        : `No latest ${interest} news found`;
+        // ======================
+        // 🔹 6. Recommendation (new)
+        // ======================
+   
+
+       let recommendation;
+
+if (activityLevel === "Beginner") {
+    recommendation = `Start building more projects in ${interest}. Also explore: ${trending}`;
+} 
+else if (activityLevel === "Intermediate") {
+    recommendation = `You're improving in ${interest}. Try contributing to open source. Stay updated with: ${trending}`;
+} 
+else {
+    recommendation = `Great work in ${interest}! Focus on advanced topics like: ${trending}`;
+}
+
+        // ======================
+        // 🔹 7. Save to DB (old + new mixed)
+        // ======================
         const savedInsight = await Insight.create({
             userId: req.user.id,
             githubUser: githubData.login,
             publicRepos: githubData.public_repos,
-            activity,
+            activityLevel,
+            interest, // ✅ NEW FIELD
             trendingTopic: trending,
             recommendation
         });
 
-        // 🔹 5. Response
+        // ======================
+        // 🔹 8. Response
+        // ======================
         res.status(200).json({
-            message: "Insight generated & saved ✅",
+            message: "Insight generated (Step 3) ✅",
             data: savedInsight
         });
 
