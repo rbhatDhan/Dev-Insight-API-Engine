@@ -174,6 +174,7 @@ Create `.env` file as shown above
 ### 4. Run the server
 
 ```
+
 npm run dev
 ```
 
